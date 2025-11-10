@@ -1,0 +1,16 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+- name: Restart scorer
+  ansible.builtin.systemd:
+    name: "{{ scorer_service_name }}"
+    state: restarted
+    enabled: yes
+
+- name: Restart api
+  ansible.builtin.systemd:
+    name: "{{ api_service_name }}"
+    state: restarted
+    enabled: yes

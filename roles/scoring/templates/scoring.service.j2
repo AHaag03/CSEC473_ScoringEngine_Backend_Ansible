@@ -1,0 +1,17 @@
+[Unit]
+Description=CCDC service {{ systemd_service_name }}
+After=network.target
+
+[Service]
+Type=simple
+User={{ app_user }}
+Group={{ app_group }}
+WorkingDirectory={{ repo_dest }}
+EnvironmentFile=-{{ repo_dest }}/.env
+Environment=PATH={{ venv_path }}/bin:/usr/bin:/bin
+ExecStart={{ systemd_service_exec_start }}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

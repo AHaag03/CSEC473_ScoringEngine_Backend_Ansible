@@ -1,0 +1,6 @@
+- hosts: scoring
+  become: true
+  vars_files:
+    - group_vars/scoring.yml
+  roles:
+    - ccdc_scoring

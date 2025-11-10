@@ -1,0 +1,104 @@
+---
+- name: Ensure group exists
+  ansible.builtin.group:
+    name: "{{ app_group }}"
+    state: present
+
+- name: Ensure user exists
+  ansible.builtin.user:
+    name: "{{ app_user }}"
+    group: "{{ app_group }}"
+    createhome: no
+    shell: /usr/sbin/nologin
+    system: yes
+
+- name: Ensure app directory exists
+  ansible.builtin.file:
+    path: "{{ app_home }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "0755"
+
+- name: Install required packages
+  ansible.builtin.apt:
+    name:
+      - git
+      - python3
+      - python3-venv
+      - python3-pip
+    update_cache: yes
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Clone repo (public)
+  ansible.builtin.git:
+    repo: "{{ repo_url }}"
+    dest: "{{ repo_dest }}"
+    version: "{{ repo_version }}"
+    force: yes
+    update: yes
+    accept_hostkey: yes
+
+- name: Create virtualenv
+  ansible.builtin.command: python3 -m venv "{{ venv_path }}"
+  args:
+    creates: "{{ venv_path }}/bin/activate"
+
+- name: Upgrade pip in venv
+  ansible.builtin.command: "{{ venv_path }}/bin/pip install --upgrade pip"
+
+- name: Install requirements
+  ansible.builtin.command: "{{ venv_path }}/bin/pip install -r {{ requirements_file }}"
+  args:
+    chdir: "{{ repo_dest }}"
+
+- name: Render .env
+  ansible.builtin.template:
+    src: "env.j2"
+    dest: "{{ repo_dest }}/.env"
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "0640"
+  notify:
+    - Restart scorer
+    - Restart api
+
+- name: Ensure scores.db exists
+  ansible.builtin.file:
+    path: "{{ db_file }}"
+    state: touch
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "0640"
+
+- name: Install scorer systemd service
+  ansible.builtin.template:
+    src: "ccdc-scoring.service.j2"
+    dest: "/etc/systemd/system/{{ scorer_service_name }}.service"
+    mode: "0644"
+  vars:
+    systemd_service_name: "{{ scorer_service_name }}"
+    systemd_service_exec_start: "{{ venv_path }}/bin/python {{ repo_dest }}/main.py"
+  notify: Reload systemd
+
+- name: Install api systemd service
+  ansible.builtin.template:
+    src: "ccdc-scoring.service.j2"
+    dest: "/etc/systemd/system/{{ api_service_name }}.service"
+    mode: "0644"
+  vars:
+    systemd_service_name: "{{ api_service_name }}"
+    systemd_service_exec_start: "{{ venv_path }}/bin/python {{ repo_dest }}/api.py"
+  notify: Reload systemd
+
+- name: Enable and start scorer
+  ansible.builtin.systemd:
+    name: "{{ scorer_service_name }}"
+    enabled: yes
+    state: started
+
+- name: Enable and start api
+  ansible.builtin.systemd:
+    name: "{{ api_service_name }}"
+    enabled: yes
+    state: started
